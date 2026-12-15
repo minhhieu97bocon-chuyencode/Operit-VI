@@ -51,7 +51,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   JAVA_VERSION: '21'
@@ -242,3 +242,16 @@ jobs:
             app/build/outputs/bundle/**/*.aab
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish Vietnamese APK Release
+        if: success() && github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.12.2-vi
+          name: Operit AI - Vietnamese Edition (v1.12.2-vi)
+          body: |
+            Phiên bản Việt hóa toàn diện của Operit AI (hỗ trợ Root/APatch, Shizuku, Key Pool, Multi-Agent & MCP).
+            - Mặc định tiếng Việt ngay lần mở đầu tiên
+            - Giữ nguyên 100% System Prompt & Tool Schema tiếng Anh cho AI chạy chuẩn
+          files: |
+            app/build/outputs/apk/**/*.apk
