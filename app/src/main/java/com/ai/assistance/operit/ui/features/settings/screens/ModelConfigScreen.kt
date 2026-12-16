@@ -1,6 +1,12 @@
 package com.ai.assistance.operit.ui.features.settings.screens
 
 import android.annotation.SuppressLint
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import com.ai.assistance.operit.ui.features.settings.utils.EnvConfigImporter
+import com.ai.assistance.operit.ui.features.settings.utils.EnvPresetCategory
+import com.ai.assistance.operit.ui.features.settings.utils.EnvProviderGroup
 import androidx.compose.animation.*
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.spring
@@ -195,6 +201,32 @@ fun ModelConfigScreen(
 
     // UI状态
     var showAddConfigDialog by remember { mutableStateOf(false) }
+    var showEnvImportDialog by remember { mutableStateOf(false) }
+    var rawEnvText by remember { mutableStateOf("") }
+    var parsedEnvGroups by remember { mutableStateOf<List<EnvProviderGroup>>(emptyList()) }
+    var selectedEnvFilter by remember { mutableStateOf<EnvPresetCategory?>(null) }
+    var sortByKeyCount by remember { mutableStateOf(false) }
+
+    val envFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val content = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (!content.isNullOrBlank()) {
+                    rawEnvText = content
+                    parsedEnvGroups = EnvConfigImporter.parseEnvToGroups(content)
+                    selectedEnvFilter = null
+                } else {
+                    showNotification("Không đọc được tệp .env hoặc tệp trống")
+                }
+            }
+        }
+    }
     var showRenameConfigDialog by remember { mutableStateOf(false) }
     var showSaveSuccessMessage by remember { mutableStateOf(false) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
@@ -385,14 +417,14 @@ fun ModelConfigScreen(
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border =
                         BorderStroke(
-                            0.7.dp,
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                         ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
                         Row(
@@ -409,28 +441,52 @@ fun ModelConfigScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
 
-                            OutlinedButton(
-                                onClick = { showAddConfigDialog = true },
-                                shape = RoundedCornerShape(16.dp),
-                                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.height(28.dp),
-                                colors =
-                                    ButtonDefaults.outlinedButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Text(
-                                    stringResource(R.string.new_action),
-                                    fontSize = 12.sp,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
+                                FilledTonalButton(
+                                    onClick = { showEnvImportDialog = true },
+                                    shape = RoundedCornerShape(16.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.UploadFile,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        "Nhập .env",
+                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showAddConfigDialog = true },
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(30.dp),
+                                    colors =
+                                        ButtonDefaults.outlinedButtonColors(
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                        )
+                                ) {
+                                    Icon(
+                                        Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(2.dp))
+                                    Text(
+                                        stringResource(R.string.new_action),
+                                        fontSize = 12.sp,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             }
                         }
 
@@ -877,6 +933,248 @@ fun ModelConfigScreen(
                     }
                 }
             }
+        }
+
+        if (showEnvImportDialog) {
+            val displayedGroups = remember(parsedEnvGroups, selectedEnvFilter, sortByKeyCount) {
+                val filtered = if (selectedEnvFilter == null) {
+                    parsedEnvGroups
+                } else {
+                    parsedEnvGroups.filter { it.category == selectedEnvFilter }
+                }
+                if (sortByKeyCount) {
+                    filtered.sortedByDescending { it.keys.size }
+                } else {
+                    filtered.sortedBy { it.category.priority }
+                }
+            }
+
+            AlertDialog(
+                onDismissRequest = { showEnvImportDialog = false },
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.UploadFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Nhập nhanh .env & Tự động phân loại",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 460.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Chọn tệp .env hoặc dán nội dung vào bên dưới. Hệ thống tự động nhận diện nhà cung cấp, lọc key rác và gom nhóm theo thứ tự ưu tiên.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { envFileLauncher.launch(arrayOf("*/*")) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Chọn file .env", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    rawEnvText = ""
+                                    parsedEnvGroups = emptyList()
+                                    selectedEnvFilter = null
+                                },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Xóa", fontSize = 12.sp)
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = rawEnvText,
+                            onValueChange = { text ->
+                                rawEnvText = text
+                                parsedEnvGroups = EnvConfigImporter.parseEnvToGroups(text)
+                                if (selectedEnvFilter != null && parsedEnvGroups.none { it.category == selectedEnvFilter }) {
+                                    selectedEnvFilter = null
+                                }
+                            },
+                            label = { Text("Nội dung .env (KEY=VALUE)", fontSize = 12.sp) },
+                            placeholder = {
+                                Text(
+                                    "GEMINI_API_KEY_1=AIza...
+OPENROUTER_API_KEY=sk-or-...
+NVIDIA_API_KEY=nvapi-...",
+                                    fontSize = 11.sp
+                                )
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 100.dp, max = 160.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            textStyle = MaterialTheme.typography.bodySmall
+                        )
+
+                        if (parsedEnvGroups.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilterChip(
+                                    selected = sortByKeyCount,
+                                    onClick = { sortByKeyCount = !sortByKeyCount },
+                                    label = {
+                                        Text(
+                                            if (sortByKeyCount) "Sắp xếp: Nhiều key" else "Sắp xếp: Chuẩn",
+                                            fontSize = 11.sp
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.Sort, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    }
+                                )
+                                FilterChip(
+                                    selected = selectedEnvFilter == null,
+                                    onClick = { selectedEnvFilter = null },
+                                    label = { Text("Tất cả (${parsedEnvGroups.size})", fontSize = 11.sp) }
+                                )
+                                parsedEnvGroups.forEach { grp ->
+                                    FilterChip(
+                                        selected = selectedEnvFilter == grp.category,
+                                        onClick = {
+                                            selectedEnvFilter = if (selectedEnvFilter == grp.category) null else grp.category
+                                        },
+                                        label = { Text("${grp.category.displayName} (${grp.keys.size})", fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+
+                            displayedGroups.forEach { group ->
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                    ),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (group.isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                parsedEnvGroups = parsedEnvGroups.map {
+                                                    if (it.category == group.category) it.copy(isSelected = !it.isSelected) else it
+                                                }
+                                            }
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = group.isSelected,
+                                            onCheckedChange = { checked ->
+                                                parsedEnvGroups = parsedEnvGroups.map {
+                                                    if (it.category == group.category) it.copy(isSelected = checked) else it
+                                                }
+                                            }
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    group.category.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Surface(
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(
+                                                        "${group.keys.size} key",
+                                                        fontSize = 10.sp,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                "Model: ${group.modelName}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                group.keys.take(2).joinToString(", ") { e ->
+                                                    val v = e.keyValue
+                                                    val masked = if (v.length > 10) "${v.take(6)}...${v.takeLast(4)}" else "***"
+                                                    "${e.envVarName}=$masked"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (rawEnvText.isNotBlank()) {
+                            Text(
+                                "Chưa tìm thấy API key hợp lệ trong nội dung vừa nhập.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = parsedEnvGroups.any { it.isSelected && it.keys.isNotEmpty() },
+                        onClick = {
+                            scope.launch {
+                                val summary = EnvConfigImporter.importGroups(configManager, parsedEnvGroups)
+                                summary.lastSelectedConfigId?.let { selectedConfigId = it }
+                                showEnvImportDialog = false
+                                showNotification(
+                                    "Đã tạo ${summary.createdConfigs} cấu hình, cập nhật ${summary.updatedConfigs} cấu hình (${summary.totalKeysImported} key)"
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Nhập & Sắp xếp", fontSize = 13.sp)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEnvImportDialog = false }) {
+                        Text(stringResource(R.string.cancel_action), fontSize = 13.sp)
+                    }
+                },
+                shape = RoundedCornerShape(16.dp)
+            )
         }
 
         // 新建配置对话框

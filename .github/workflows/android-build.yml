@@ -247,8 +247,8 @@ jobs:
         if: success() && github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.12.2-vi
-          name: Operit AI - Vietnamese Edition (v1.12.2-vi)
+          tag_name: v1.12.2-vi-r2
+          name: Operit AI - Vietnamese Edition (v1.12.2-vi-r2)
           body: |
             Phiên bản Việt hóa toàn diện của Operit AI (hỗ trợ Root/APatch, Shizuku, Key Pool, Multi-Agent & MCP).
             - Mặc định tiếng Việt ngay lần mở đầu tiên

@@ -209,6 +209,12 @@ class RemoteAnnouncementRepository(
         val language = locale.language.normalizeLocaleKey()
         val defaultKey = content.defaultLocale.normalizeLocaleKey()
 
+        if (language != "zh") {
+            return normalizedMap[fullTag]
+                ?: normalizedMap[language]
+                ?: normalizedMap["en"]
+        }
+
         return normalizedMap[fullTag]
             ?: normalizedMap[language]
             ?: normalizedMap[defaultKey]
