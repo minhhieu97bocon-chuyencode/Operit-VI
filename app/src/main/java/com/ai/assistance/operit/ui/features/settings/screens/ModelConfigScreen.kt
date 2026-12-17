@@ -207,26 +207,6 @@ fun ModelConfigScreen(
     var selectedEnvFilter by remember { mutableStateOf<EnvPresetCategory?>(null) }
     var sortByKeyCount by remember { mutableStateOf(false) }
 
-    val envFileLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) {
-            scope.launch {
-                val content = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    }.getOrNull()
-                }
-                if (!content.isNullOrBlank()) {
-                    rawEnvText = content
-                    parsedEnvGroups = EnvConfigImporter.parseEnvToGroups(content)
-                    selectedEnvFilter = null
-                } else {
-                    showNotification("Không đọc được tệp .env hoặc tệp trống")
-                }
-            }
-        }
-    }
     var showRenameConfigDialog by remember { mutableStateOf(false) }
     var showSaveSuccessMessage by remember { mutableStateOf(false) }
     var isDropdownExpanded by remember { mutableStateOf(false) }
@@ -279,6 +259,27 @@ fun ModelConfigScreen(
         scope.launch {
             kotlinx.coroutines.delay(3000)
             showSaveSuccessMessage = false
+        }
+    }
+
+    val envFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val content = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (!content.isNullOrBlank()) {
+                    rawEnvText = content
+                    parsedEnvGroups = EnvConfigImporter.parseEnvToGroups(content)
+                    selectedEnvFilter = null
+                } else {
+                    showNotification("Không đọc được tệp .env hoặc tệp trống")
+                }
+            }
         }
     }
 
