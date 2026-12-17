@@ -73,11 +73,23 @@ fun FunctionalConfigScreen(
     // UI状态
     var isLoading by remember { mutableStateOf(true) }
     var showSaveSuccess by remember { mutableStateOf(false) }
+    var selectedFlagshipId by remember { mutableStateOf<String?>(null) }
+    var flagshipDropdownExpanded by remember { mutableStateOf(false) }
+    var quickSetupNote by remember { mutableStateOf<String?>(null) }
+    var expandCore by remember { mutableStateOf(true) }
+    var expandBackground by remember { mutableStateOf(false) }
+    var expandMedia by remember { mutableStateOf(false) }
 
     // 加载配置摘要
     LaunchedEffect(Unit) {
         isLoading = true
         configSummaries = modelConfigManager.getAllConfigSummaries()
+        val chatConfigId = configMappingWithIndex.value[FunctionType.CHAT]?.configId
+        selectedFlagshipId = when {
+            chatConfigId != null && configSummaries.any { it.id == chatConfigId } -> chatConfigId
+            configSummaries.isNotEmpty() -> configSummaries.first().id
+            else -> null
+        }
         isLoading = false
     }
 
@@ -161,36 +173,294 @@ fun FunctionalConfigScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // 功能类型列表
-                items(FunctionType.values()) { functionType ->
-                    val currentConfigMapping =
-                            configMappingWithIndex.value[functionType]
-                                    ?: FunctionConfigMapping(FunctionalConfigManager.DEFAULT_CONFIG_ID, 0)
-                    val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
+                // Thiết lập nhanh bằng 1 model chủ lực
+                if (configSummaries.isNotEmpty()) {
+                    item {
+                        val flagshipConfig = configSummaries.find { it.id == selectedFlagshipId }
+                            ?: configSummaries.first()
 
-                    FunctionConfigCard(
-                            functionType = functionType,
-                            currentConfig = currentConfig,
-                            currentModelIndex = currentConfigMapping.modelIndex,
-                            availableConfigs = configSummaries,
-                            onConfigSelected = { configId, modelIndex ->
-                                scope.launch {
-                                    functionalConfigManager.setConfigForFunction(
+                        val fastConfig = remember(configSummaries, flagshipConfig.id) {
+                            val keywords = listOf("flash", "mini", "groq", "haiku", "nano", "lite", "glm-4.5-flash")
+                            configSummaries.firstOrNull { summary ->
+                                val hay = "${summary.name} ${summary.modelName}".lowercase()
+                                keywords.any { kw -> hay.contains(kw) }
+                            } ?: flagshipConfig
+                        }
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            ),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = "Thiết lập nhanh (Model chủ lực)",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Box(modifier = Modifier.fillMaxWidth()) {
+                                    OutlinedCard(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { flagshipDropdownExpanded = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surface
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = flagshipConfig.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = flagshipConfig.modelName,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                            Icon(
+                                                imageVector = Icons.Default.ArrowDropDown,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = flagshipDropdownExpanded,
+                                        onDismissRequest = { flagshipDropdownExpanded = false }
+                                    ) {
+                                        configSummaries.forEach { summary ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Column {
+                                                        Text(
+                                                            text = summary.name,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = if (summary.id == flagshipConfig.id) FontWeight.Bold else FontWeight.Normal
+                                                        )
+                                                        Text(
+                                                            text = summary.modelName,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                    }
+                                                },
+                                                onClick = {
+                                                    selectedFlagshipId = summary.id
+                                                    flagshipDropdownExpanded = false
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            scope.launch {
+                                                val allMapping = FunctionType.values().associateWith {
+                                                    FunctionConfigMapping(flagshipConfig.id, 0)
+                                                }
+                                                functionalConfigManager.saveFunctionConfigMappingWithIndex(allMapping)
+                                                EnhancedAIService.refreshAllServices(context)
+                                                quickSetupNote = "Đã gán ${flagshipConfig.name} cho cả ${allMapping.size} chức năng"
+                                                showSaveSuccess = true
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.DoneAll,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Gán tất cả", fontSize = 12.sp, maxLines = 1)
+                                    }
+
+                                    FilledTonalButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val bgTypes = setOf(
+                                                    FunctionType.SUMMARY,
+                                                    FunctionType.TITLE_GENERATION,
+                                                    FunctionType.MEMORY,
+                                                    FunctionType.TRANSLATION,
+                                                    FunctionType.ROLE_RESPONSE_PLANNER
+                                                )
+                                                val smartMapping = FunctionType.values().associateWith { fn ->
+                                                    val targetId = if (fn in bgTypes) fastConfig.id else flagshipConfig.id
+                                                    FunctionConfigMapping(targetId, 0)
+                                                }
+                                                functionalConfigManager.saveFunctionConfigMappingWithIndex(smartMapping)
+                                                EnhancedAIService.refreshAllServices(context)
+                                                quickSetupNote = if (fastConfig.id == flagshipConfig.id) {
+                                                    "Đã tự setup cả ${smartMapping.size} chức năng bằng ${flagshipConfig.name}"
+                                                } else {
+                                                    "Chính: ${flagshipConfig.name} • Nền: ${fastConfig.name}"
+                                                }
+                                                showSaveSuccess = true
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Bolt,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Phối nhanh", fontSize = 12.sp, maxLines = 1)
+                                    }
+                                }
+
+                                if (quickSetupNote != null) {
+                                    Text(
+                                        text = quickSetupNote ?: "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3 nhóm thu gọn giúp chọn nhanh mà vẫn giữ đủ 11 chức năng
+                val coreFunctions = listOf(
+                    FunctionType.CHAT,
+                    FunctionType.UI_CONTROLLER,
+                    FunctionType.GREP,
+                    FunctionType.ROLE_RESPONSE_PLANNER
+                )
+                val backgroundFunctions = listOf(
+                    FunctionType.SUMMARY,
+                    FunctionType.TITLE_GENERATION,
+                    FunctionType.MEMORY,
+                    FunctionType.TRANSLATION
+                )
+                val mediaFunctions = listOf(
+                    FunctionType.IMAGE_RECOGNITION,
+                    FunctionType.AUDIO_RECOGNITION,
+                    FunctionType.VIDEO_RECOGNITION
+                )
+
+                val sections = listOf(
+                    Triple("Chính & Điều phối", coreFunctions, expandCore),
+                    Triple("Nền & Ghi nhớ", backgroundFunctions, expandBackground),
+                    Triple("Đa phương tiện", mediaFunctions, expandMedia)
+                )
+
+                sections.forEachIndexed { sectionIndex, (sectionTitle, fnList, isExpanded) ->
+                    item {
+                        val toggle = {
+                            when (sectionIndex) {
+                                0 -> expandCore = !expandCore
+                                1 -> expandBackground = !expandBackground
+                                else -> expandMedia = !expandMedia
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp, bottom = 6.dp)
+                                .clickable { toggle() },
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "$sectionTitle (${fnList.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Icon(
+                                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    if (isExpanded) {
+                        items(fnList) { functionType ->
+                            val currentConfigMapping =
+                                configMappingWithIndex.value[functionType]
+                                    ?: FunctionConfigMapping(FunctionalConfigManager.DEFAULT_CONFIG_ID, 0)
+                            val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
+
+                            FunctionConfigCard(
+                                functionType = functionType,
+                                currentConfig = currentConfig,
+                                currentModelIndex = currentConfigMapping.modelIndex,
+                                availableConfigs = configSummaries,
+                                onConfigSelected = { configId, modelIndex ->
+                                    scope.launch {
+                                        functionalConfigManager.setConfigForFunction(
                                             functionType,
                                             configId,
                                             modelIndex
-                                    )
-                                    // 刷新服务实例
-                                    EnhancedAIService.refreshServiceForFunction(
+                                        )
+                                        EnhancedAIService.refreshServiceForFunction(
                                             context,
                                             functionType
-                                    )
-                                    showSaveSuccess = true
+                                        )
+                                        showSaveSuccess = true
+                                    }
                                 }
-                            }
-                    )
+                            )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
+                        }
+                    }
                 }
 
                 item {
