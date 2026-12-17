@@ -1019,9 +1019,7 @@ fun ModelConfigScreen(
                             label = { Text("Nội dung .env (KEY=VALUE)", fontSize = 12.sp) },
                             placeholder = {
                                 Text(
-                                    "GEMINI_API_KEY_1=AIza...
-OPENROUTER_API_KEY=sk-or-...
-NVIDIA_API_KEY=nvapi-...",
+                                    "GEMINI_API_KEY_1=AIza...\nOPENROUTER_API_KEY=sk-or-...\nNVIDIA_API_KEY=nvapi-...",
                                     fontSize = 11.sp
                                 )
                             },
